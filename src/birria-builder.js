@@ -1,8 +1,9 @@
-// Mini interactive Birria Taco Builder mounted inside "What comes off the truck" (#menu).
-// Options: 1-10 pieces (every integer, max 10), Cheese (Extra) / No Cheese,
-// Cilantro, Onions, interactive squeeze Lime wedge, and interactive Consommé sauce cup.
+// Interactive 3D Birria Taco Builder mounted inside "What comes off the truck" (#menu).
+// Uses procedural Three.js (src/birria-stage.js) matching the 3D Takoyaki Box Builder craft:
+// 1-10 tacos, toggled crispy melted cheese skirt (extra), cilantro, onions,
+// interactive 3D squeeze lime wedge, and interactive 3D steaming consommé dip.
 import { bag, quote } from './store.js';
-import { $, $$, toast } from './ui.js';
+import { $, $$, reduced, toast } from './ui.js';
 import { openBag } from './bag.js';
 
 const state = {
@@ -14,46 +15,14 @@ const state = {
   consomme: true,
 };
 
-function limeSvg() {
-  return `<svg class="bb-svg-lime" viewBox="0 0 64 56" width="52" height="46" aria-hidden="true">
-    <path d="M8 22 C8 44, 56 44, 56 22 Z" fill="#2F7D2E" stroke="#184718" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="M12 23 C12 39, 52 39, 52 23 Z" fill="#C9E85B"/>
-    <g stroke="#2F7D2E" stroke-width="1.8" opacity=".65">
-      <line x1="32" y1="23" x2="20" y2="33"/>
-      <line x1="32" y1="23" x2="32" y2="37"/>
-      <line x1="32" y1="23" x2="44" y2="33"/>
-    </g>
-    <path d="M8 22 Q32 16 56 22" fill="none" stroke="#E4F59B" stroke-width="2.5" stroke-linecap="round"/>
-    <g class="bb-drops" fill="#DDF556">
-      <circle cx="24" cy="48" r="2.6"/>
-      <circle cx="33" cy="52" r="3"/>
-      <circle cx="42" cy="47" r="2.2"/>
-    </g>
-  </svg>`;
-}
-
-function consommeSvg() {
-  return `<svg class="bb-svg-soup" viewBox="0 0 64 60" width="50" height="46" aria-hidden="true">
-    <g class="bb-steam" fill="none" stroke="#FFF4D2" stroke-width="2.4" stroke-linecap="round" opacity=".82">
-      <path d="M22 18 Q18 11 23 5"/>
-      <path d="M32 16 Q36 9 31 3"/>
-      <path d="M42 18 Q39 11 44 6"/>
-    </g>
-    <path d="M12 26 L17 50 Q18 54 22 54 L42 54 Q46 54 47 50 L52 26 Z" fill="#FFF4D2" stroke="#5A1510" stroke-width="2"/>
-    <ellipse cx="32" cy="26" rx="20" ry="6.5" fill="#9E1E12" stroke="#5A1510" stroke-width="2"/>
-    <ellipse cx="32" cy="26" rx="14" ry="4" fill="#C9331B"/>
-    <ellipse class="bb-ripple" cx="32" cy="26" rx="9" ry="2.4" fill="none" stroke="#FFC52E" stroke-width="1.5"/>
-    <circle cx="26" cy="25" r="1.4" fill="#FFC52E" opacity=".85"/>
-    <circle cx="38" cy="27" r="1.1" fill="#FFC52E" opacity=".75"/>
-  </svg>`;
-}
+let stage = null;
 
 function describe() {
   const cheeseTxt = state.cheese ? 'With Melted Cheese (Extra — Quesabirria)' : 'No Cheese (Classic Birria)';
   const tops = [
     state.cilantro && 'Cilantro',
     state.onions && 'Onions',
-    state.lime && 'Fresh Lime (Squeezed)',
+    state.lime && 'Fresh Lime',
     state.consomme && 'Hot Consommé Sauce',
   ].filter(Boolean);
   const name = `${state.cheese ? 'Hachi Quesabirria Tacos' : 'Hachi Birria Tacos'}, ${state.qty} ${state.qty === 1 ? 'pc' : 'pcs'}`;
@@ -62,24 +31,26 @@ function describe() {
     cheeseTxt,
     tops.length ? tops.join(', ') : 'No extra toppings',
   ].join('. ');
-  return { key: `birria:${state.qty}:${state.cheese}:${state.cilantro}:${state.onions}:${state.lime}:${state.consomme}`, name, detail, qty: 1 };
+  return {
+    key: `birria:${state.qty}:${state.cheese}:${state.cilantro}:${state.onions}:${state.lime}:${state.consomme}`,
+    name,
+    detail,
+    qty: 1,
+  };
 }
 
 export function renderBirriaBuilderCard() {
   return `
-  <article class="dish dish-full bb-card" id="birria-builder" aria-labelledby="bb-title">
-    <div class="bb-visual">
-      <div class="ph"><img src="./assets/images/photos-vibrant/menu-quesabirria.jpg" alt="Slow-braised Halal beef birria tacos on corn tortillas with melted cheese, onion, cilantro, and lime" loading="lazy" width="1080" height="1080"></div>
+  <article class="dish dish-full bb-card dark" id="birria-builder" aria-labelledby="bb-title">
+    <div class="bb-stage" id="bb-stage">
       <div class="bb-overlay-pills" id="bb-pills" aria-hidden="true"></div>
-      <div class="bb-props">
-        <button class="bb-prop" type="button" id="bb-lime-btn" aria-pressed="true">
-          ${limeSvg()}
-          <span class="bb-prop-txt"><b>Fresh Lime</b><small id="bb-lime-state">Squeezed!</small></span>
-        </button>
-        <button class="bb-prop" type="button" id="bb-consomme-btn" aria-pressed="true">
-          ${consommeSvg()}
-          <span class="bb-prop-txt"><b>Consommé</b><small id="bb-consomme-state">Hot for dipping</small></span>
-        </button>
+      <canvas id="birria-stage-canvas" role="img" tabindex="0" aria-label="3D preview of your birria tacos" aria-keyshortcuts="ArrowLeft ArrowRight Home"></canvas>
+      <div class="bb-stage-foot">
+        <p class="bb-stage-hint" id="bb-stage-hint">Drag to spin · Tap a taco to dip · Tap lime to squeeze</p>
+        <div class="bb-stage-btns">
+          <button class="btn btn-line btn-sm" type="button" id="bb-lime-btn">Squeeze lime</button>
+          <button class="btn btn-line btn-sm" type="button" id="bb-dip-btn">Dip in consommé</button>
+        </div>
       </div>
     </div>
     <form class="bb-form" id="bb-form" autocomplete="off">
@@ -110,6 +81,13 @@ export function renderBirriaBuilderCard() {
           <label class="chip"><input type="checkbox" name="bb-onions" value="1">Onions</label>
         </div>
       </fieldset>
+      <fieldset>
+        <legend>Dip &amp; Citrus</legend>
+        <div class="chips bb-chips">
+          <label class="chip"><input type="checkbox" name="bb-lime" value="1">Fresh Lime</label>
+          <label class="chip"><input type="checkbox" name="bb-consomme" value="1">Hot Consommé Sauce</label>
+        </div>
+      </fieldset>
       <div class="bb-sum-box">
         <p class="bb-summary" id="bb-summary" aria-live="polite"></p>
         <div class="row">
@@ -123,7 +101,8 @@ export function renderBirriaBuilderCard() {
 
 export function initBirriaBuilder() {
   const form = $('#bb-form');
-  if (!form) return;
+  const stageEl = $('#bb-stage');
+  if (!form || !stageEl) return;
 
   function sync() {
     $$('[data-bb-qty]', form).forEach((b) => {
@@ -134,29 +113,23 @@ export function initBirriaBuilder() {
     });
     $('input[name="bb-cilantro"]', form).checked = state.cilantro;
     $('input[name="bb-onions"]', form).checked = state.onions;
-
-    const limeBtn = $('#bb-lime-btn');
-    limeBtn.setAttribute('aria-pressed', state.lime);
-    limeBtn.classList.toggle('is-active', state.lime);
-    $('#bb-lime-state').textContent = state.lime ? 'Squeezed!' : 'Tap to squeeze';
-
-    const soupBtn = $('#bb-consomme-btn');
-    soupBtn.setAttribute('aria-pressed', state.consomme);
-    soupBtn.classList.toggle('is-active', state.consomme);
-    $('#bb-consomme-state').textContent = state.consomme ? 'Hot for dipping' : 'Tap to add dip';
+    $('input[name="bb-lime"]', form).checked = state.lime;
+    $('input[name="bb-consomme"]', form).checked = state.consomme;
 
     const tags = [
       `${state.qty} ${state.qty === 1 ? 'taco' : 'tacos'}`,
-      state.cheese ? '+ Cheese' : 'No cheese',
-      state.cilantro && 'Cilantro',
-      state.onions && 'Onions',
-    ].filter(Boolean);
+      'Corn tortillas',
+      state.cheese ? '+ Cheese (Extra)' : 'No cheese',
+    ];
     $('#bb-pills').innerHTML = tags.map((t) => `<span>${t}</span>`).join('');
 
     const item = describe();
     $('#bb-summary').innerHTML = `<b></b><span></span>`;
     $('#bb-summary b').textContent = item.name;
     $('#bb-summary span').textContent = item.detail;
+    const canvas = $('#birria-stage-canvas');
+    if (canvas) canvas.setAttribute('aria-label', `3D preview: ${item.name}. ${item.detail}`);
+    stage?.set(state);
   }
 
   form.addEventListener('click', (e) => {
@@ -170,25 +143,32 @@ export function initBirriaBuilder() {
     if (e.target.name === 'bb-cheese') state.cheese = e.target.value === 'yes';
     if (e.target.name === 'bb-cilantro') state.cilantro = e.target.checked;
     if (e.target.name === 'bb-onions') state.onions = e.target.checked;
+    if (e.target.name === 'bb-lime') state.lime = e.target.checked;
+    if (e.target.name === 'bb-consomme') state.consomme = e.target.checked;
     sync();
   });
 
   $('#bb-lime-btn').addEventListener('click', () => {
-    state.lime = !state.lime;
-    const btn = $('#bb-lime-btn');
-    btn.classList.remove('is-squeezing');
-    void btn.offsetWidth;
-    if (state.lime) btn.classList.add('is-squeezing');
-    sync();
+    if (!state.lime) {
+      state.lime = true;
+      sync();
+    } else if (stage) {
+      stage.squeezeLime();
+    } else {
+      toast('Fresh lime squeezed!');
+    }
   });
 
-  $('#bb-consomme-btn').addEventListener('click', () => {
-    state.consomme = !state.consomme;
-    const btn = $('#bb-consomme-btn');
-    btn.classList.remove('is-dipping');
-    void btn.offsetWidth;
-    if (state.consomme) btn.classList.add('is-dipping');
-    sync();
+  $('#bb-dip-btn').addEventListener('click', () => {
+    if (!state.consomme) {
+      state.consomme = true;
+      sync();
+      setTimeout(() => stage?.dipTaco(), 60);
+    } else if (stage) {
+      stage.dipTaco();
+    } else {
+      toast('Dipped in hot consommé!');
+    }
   });
 
   form.addEventListener('submit', (e) => {
@@ -206,4 +186,38 @@ export function initBirriaBuilder() {
   });
 
   sync();
+
+  const io = new IntersectionObserver(async ([entry]) => {
+    if (!entry.isIntersecting) return;
+    io.disconnect();
+    try {
+      const { createBirriaStage } = await import('./birria-stage.js');
+      stage = createBirriaStage($('#birria-stage-canvas'), {
+        reduced,
+        state,
+        onInteract: () => $('#bb-stage-hint')?.classList.add('is-gone'),
+        onSqueeze: () => {
+          if (!state.lime) { state.lime = true; sync(); }
+          toast('Fresh lime squeezed!');
+        },
+        onDip: () => {
+          if (!state.consomme) { state.consomme = true; sync(); }
+          toast('Dipped in hot consommé!');
+        },
+      });
+    } catch (err) {
+      console.warn('3D birria preview unavailable, showing a photo instead.', err);
+      const img = new Image();
+      img.src = './assets/images/photos-vibrant/menu-quesabirria.jpg';
+      img.alt = 'Slow-braised Halal beef birria tacos with melted cheese, onion, cilantro and lime';
+      img.className = 'stage-fallback';
+      $('#birria-stage-canvas').replaceWith(img);
+      $('#bb-stage-hint')?.remove();
+      const stub = document.createElement('span');
+      stub.id = 'birria-stage-canvas';
+      stub.hidden = true;
+      stageEl.append(stub);
+    }
+  }, { rootMargin: '900px' });
+  io.observe(stageEl);
 }
